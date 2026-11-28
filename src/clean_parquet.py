@@ -49,10 +49,19 @@ def stream_clean_parquets(
     out_p = Path(out_file)
     out_p.parent.mkdir(parents=True, exist_ok=True)
 
+    # Automatically Append mode if file already exists so new parquet chunks merge seamlessly!
+    file_mode = "a" if out_p.exists() and out_p.stat().st_size > 0 else "w"
+    existing_size_mb = (out_p.stat().st_size / (1024 * 1024)) if out_p.exists() else 0.0
+
+    if file_mode == "a":
+        print(f"🔄 Existing Clean File Detected ({existing_size_mb:.2f} MB)! Running in APPEND MODE...")
+    else:
+        print(f"📝 Creating new file: {out_p}...")
+
     extracted_count = 0
     total_chars = 0
 
-    with open(out_p, "w", encoding="utf-8") as out_f:
+    with open(out_p, file_mode, encoding="utf-8") as out_f:
         for p_idx, p_file in enumerate(parquet_files, 1):
             if extracted_count >= target_docs:
                 break
