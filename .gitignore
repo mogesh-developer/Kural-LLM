@@ -30,3 +30,35 @@ data/
 .DS_Store
 Thumbs.db
 
+
+# Academic Research & Experimental SubNet/Baseline files (Keep separate from core LLM repo)
+paper/
+scratch_analysis.py
+src/model_subnet.py
+src/model_iso_baseline.py
+src/model_moe_baseline.py
+src/train_subnet*.py
+src/train_baseline_math*.py
+src/train_iso_*.py
+src/train_moe_*.py
+src/evaluate_*math*.py
+src/evaluate_*gsm8k*.py
+src/evaluate_*iso*.py
+src/evaluate_4way_validation.py
+src/evaluate_full_4way_metrics.py
+src/process_gsm8k.py
+src/process_math_cot.py
+src/process_mathqa.py
+src/split_math.py
+src/solve_full_math.py
+src/compare_math_reasoning.py
+src/compare_models.py
+src/audit_predictions.py
+src/inject_subnet.py
+src/test_subnet_eval.py
+src/test_new_gsm8k.py
+src/prepare_hf_upload.py
+tokens.md
+src/tamil-mini-llm.code-workspace
+src/train_baseline_gsm8k.py
+src/train_missing_gsm8k.py

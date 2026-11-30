@@ -8,10 +8,16 @@ Hardware Optimized for NVIDIA RTX 4050 (6GB VRAM) with Native BF16 & FlashAttent
 """
 
 import os
+import sys
 import math
 import random
 from pathlib import Path
 from dataclasses import dataclass, asdict
+
+# Ensure project root is in sys.path
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import torch
 import torch.nn as nn
@@ -39,7 +45,7 @@ class SFTGPTConfig:
 
 @dataclass
 class SFTTrainConfig:
-    data_file: str = "data/sft/train-00000-of-00001-e96a6e4e7f400cce.parquet"
+    data_file: str = "data/sft/master_tamil_sft.parquet"
     tokenizer_file: str = "tokenizer.json"
     base_checkpoint: str = "checkpoints_v4_1024_base.pt"
     output_dir: str = "checkpoints_kural_chat"
@@ -199,11 +205,33 @@ def test_chat(model, tokenizer, device):
         for q in test_questions:
             prompt = f"### Instruction:\n{q}\n\n### Response:\n"
             ids = tokenizer.encode(prompt).ids
+            input_len = len(ids)
             x = torch.tensor([ids], dtype=torch.long, device=device)
 
             for _ in range(90):
                 x_cond = x[:, -1024:]
-                logits = model(x_cond)[:, -1, :] / 0.65
+                logits = model(x_cond)[:, -1, :] / 0.7
+
+                # Repetition penalty
+                if x.size(1) > input_len:
+                    for token_id in set(x[0, input_len:].tolist()):
+                        if logits[0, token_id] > 0:
+                            logits[0, token_id] /= 1.25
+                        else:
+                            logits[0, token_id] *= 1.25
+
+                # Top-k (40) and Top-p (0.85)
+                v, _ = torch.topk(logits, min(40, logits.size(-1)))
+                logits[logits < v[:, [-1]]] = -float("Inf")
+
+                sorted_logits, sorted_indices = torch.sort(logits, descending=True)
+                cumulative_probs = torch.cumsum(F.softmax(sorted_logits, dim=-1), dim=-1)
+                sorted_indices_to_remove = cumulative_probs > 0.85
+                sorted_indices_to_remove[..., 1:] = sorted_indices_to_remove[..., :-1].clone()
+                sorted_indices_to_remove[..., 0] = 0
+                indices_to_remove = sorted_indices_to_remove.scatter(1, sorted_indices, sorted_indices_to_remove)
+                logits[indices_to_remove] = -float("Inf")
+
                 probs = F.softmax(logits, dim=-1)
                 next_tok = torch.multinomial(probs, 1)
                 if next_tok.item() == eos_id:

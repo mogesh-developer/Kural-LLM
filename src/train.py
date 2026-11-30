@@ -32,26 +32,27 @@ class TrainConfig:
     val_file: str = "data/processed/validation.txt"
     tokenizer_file: str = "tokenizer.json"
 
-    # Load from the latest trained 91.59M / 97.7M checkpoint
-    resume_from: str = "checkpoints_v4/last.pt"
+    # Load from v4 Stage 2 best checkpoint to continue training on top of it
+    resume_from: str = "checkpoints_v4_stage2/best.pt"
 
-    # Dedicated output directory for continuous polishing
-    output_dir: str = "checkpoints_v4_stage2"
+    # Dedicated output directory for v4 Stage 3
+    output_dir: str = "checkpoints_v4_stage3"
 
-    # Automatically continue training if interrupted
-    resume_v3_stage: bool = True
+    # Automatically continue v4 Stage 3 if interrupted
+    resume_stage: bool = True
 
     seed: int = 42
-    epochs: int = 15
+    epochs: int = 10
 
-    # Hardware-optimized for RTX 4050 Laptop (6GB VRAM) / Kaggle T4:
-    # batch_size=8 + grad_accum_steps=8 yields effective batch size = 64
+    # Hardware-optimized for RTX 4050 Laptop (6GB VRAM):
+    # Effective batch size = batch_size * grad_accum_steps = 8 * 8 = 64
     batch_size: int = 8
     grad_accum_steps: int = 8
 
-    # Refined Learning Rate for deep convergence on top of 97.7M weights
-    learning_rate: float = 4.5e-5
-    min_learning_rate: float = 4.5e-6
+    # Fine-tuned learning rate for v4 (91.59M / 97.7M parameters)
+    # Cosine annealing from 3.5e-5 down to 3.0e-6
+    learning_rate: float = 3.5e-5
+    min_learning_rate: float = 3.0e-6
     weight_decay: float = 0.05
     grad_clip: float = 1.0
     warmup_steps: int = 50
@@ -562,9 +563,9 @@ def main():
         enabled=scaler_enabled,
     )
 
-    # Default state: starting from v3 Stage 1.
+    # Default state: starting v4 Stage 3 from v4 Stage 2.
     global_step = 0
-    v3_step = 0
+    v4_step = 0
     start_epoch = 0
     best_val_loss = float("inf")
 
@@ -582,17 +583,17 @@ def main():
     )
 
     # --------------------------------------------------------
-    # Restore v3 Stage 4 if a previous checkpoint exists in output_dir.
-    # Otherwise, continue on top of previous stage (Stage 3).
+    # Restore v4 Stage 3 if an in-progress checkpoint exists in output_dir.
+    # Otherwise, start on top of v4 Stage 2 best checkpoint.
     # --------------------------------------------------------
 
-    v3_checkpoint_exists = (
-        cfg.resume_v3_stage and last_path.exists()
+    v4_checkpoint_exists = (
+        cfg.resume_stage and last_path.exists()
     )
 
-    if v3_checkpoint_exists:
+    if v4_checkpoint_exists:
         checkpoint_path = last_path
-        print("\nResuming previous v3 Stage 4 training...")
+        print("\nResuming previous v4 Stage 3 training...")
         checkpoint = torch.load(
             checkpoint_path,
             map_location="cpu",
@@ -615,7 +616,7 @@ def main():
             scaler.load_state_dict(checkpoint["scaler"])
 
         global_step = checkpoint.get("global_step", 0)
-        v3_step = checkpoint.get("stage_step", 0)
+        v4_step = checkpoint.get("stage_step", 0)
         start_epoch = checkpoint["epoch"] + 1
         best_val_loss = checkpoint.get("best_val_loss", float("inf"))
 
@@ -630,12 +631,12 @@ def main():
 
         print("Resumed checkpoint :", checkpoint_path)
         print("Next epoch          :", start_epoch + 1)
-        print("v3 Stage 4 updates  :", v3_step)
+        print("v4 Stage 3 updates  :", v4_step)
         print("Global updates      :", global_step)
         print("Best validation loss:", best_val_loss)
     elif cfg.resume_from and Path(cfg.resume_from).exists():
         checkpoint_path = Path(cfg.resume_from)
-        print("\nLoading weights from checkpoint:", checkpoint_path)
+        print("\nLoading v4 Stage 2 checkpoint:", checkpoint_path)
         checkpoint = torch.load(
             checkpoint_path,
             map_location="cpu",
@@ -646,13 +647,12 @@ def main():
                 "Model configuration mismatch with resumed checkpoint."
             )
         model.load_state_dict(checkpoint["model"])
-        # Do not load old optimizer state to allow fresh AdamW buffers for Stage 4
         global_step = checkpoint.get("global_step", 0)
         best_val_loss = checkpoint.get("best_val_loss", float("inf"))
-        print(f"Loaded weights successfully | Global updates: {global_step} | Prior best val loss: {best_val_loss:.4f}")
-        print("v3 Stage 4 starts with fresh AdamW momentum buffers and refined learning rate.")
+        print(f"Loaded weights successfully | Global updates: {global_step} | v4 Stage 2 prior best loss: {best_val_loss:.4f}")
+        print("v4 Stage 3 starts with deep-tuned learning rate on top of 97.7M weights.")
     else:
-        print("\nStarting fresh training for v3 architecture (54.68M parameters).")
+        print("\nStarting fresh training.")
 
     # --------------------------------------------------------
     # Learning-rate schedule
@@ -693,12 +693,12 @@ def main():
 
     if start_epoch >= cfg.epochs:
         print(
-            "\nConfigured v3 epochs are already complete. "
+            "\nConfigured v4 Stage 3 epochs are already complete. "
             "Increase cfg.epochs to train further."
         )
         return
 
-    print("\nV3 ARCHITECTURE (54.68M) TRAINING")
+    print("\nV4 STAGE 3 (97.7M) TRAINING")
     print("-" * 60)
     print("Epochs configured :", cfg.epochs)
     print("Starting epoch    :", start_epoch + 1)
@@ -772,7 +772,7 @@ def main():
                     cfg.grad_clip,
                 )
 
-                lr = get_lr(v3_step)
+                lr = get_lr(v4_step)
 
                 for group in optimizer.param_groups:
                     group["lr"] = lr
@@ -782,7 +782,7 @@ def main():
                 optimizer.zero_grad(set_to_none=True)
 
                 global_step += 1
-                v3_step += 1
+                v4_step += 1
                 epoch_updates += 1
                 accumulated = 0
 
@@ -841,7 +841,7 @@ def main():
             cfg=cfg,
             epoch=epoch,
             global_step=global_step,
-            stage_step=v3_step,
+            stage_step=v4_step,
             best_val_loss=best_val_loss,
             tokenizer_hash=tokenizer_hash,
             dataset_hashes=dataset_hashes,
@@ -867,7 +867,7 @@ def main():
 
         print("-" * 60)
 
-    print("\nV3 ARCHITECTURE TRAINING FINISHED")
+    print("\nV4 STAGE 3 TRAINING FINISHED")
     print("Best model          :", best_path)
     print("Latest model        :", last_path)
     print("Best validation loss:", f"{best_val_loss:.4f}")

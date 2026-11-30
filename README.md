@@ -36,15 +36,18 @@ widget:
 
 ## 🏛️ Model Specifications
 
-| Attribute | Kural-LLM (v3 Base) | Kural-LLM (v4 Scaled - Latest Best) |
+| Attribute | Kural-LLM (v3 Base) | Kural-LLM (v4 Stage 3 - Latest Best) |
 | :--- | :--- | :--- |
 | **Parameters** | **54.68 Million** | **91.59 Million** (97.74M Total) |
 | **Hidden Dim ($d_{model}$)** | 640 | 768 |
 | **Layers ($N$)** | 10 | 12 |
 | **Attention Heads ($H$)** | 10 | 12 |
 | **Context Length** | 512 tokens | 512 tokens |
-| **Vocab Size** | 16,000 (Byte-level BPE) | 8,000 / 16,000 BPE |
-| **Best Val Loss** | 3.6623 (Step 18,645) | **3.5170** (Global Step 36,390) 🏆 |
+| **Vocab Size** | 16,000 (Byte-level BPE) | 8,000 (Byte-level BPE) |
+| **Trained Tokens** | 611 Million Tokens | **1.48+ Billion Tokens** 🚀 |
+| **Optimizer Updates** | 18,645 Steps | **45,269 Steps** |
+| **Best Val Loss** | 3.6623 (Step 18,645) | **3.4959** (Global Step 45,269) 🏆 |
+| **Perplexity** | ~38.9 | **~32.9** |
 | **Activation** | GELU (tanh approximate) | GELU (tanh approximate) |
 | **Attention** | FlashAttention (PyTorch SDPA) | FlashAttention (PyTorch SDPA) |
 
@@ -53,9 +56,10 @@ widget:
 ## 🚀 Key Features
 
 - **Native Tamil Tokenizer:** Custom byte-level Byte-Pair Encoding (BPE) trained natively on Tamil text with full vowel-consonant composition.
-- **Pre-training from Scratch:** Step-by-step progressive pre-training with Cosine Annealing learning rate schedules and gradient clipping.
-- **High Stability:** Trained locally across multiple stages with strict gradient anomaly checks, reaching a stable validation loss of **3.6623**.
-- **Net2Net Architecture Scaling:** Successfully expanded to 91.6M parameters preserving existing representations.
+- **Pre-training from Scratch:** Step-by-step progressive pre-training with Cosine Annealing learning rate schedules and gradient clipping across 3 major stages (up to 45,269 steps).
+- **High Stability:** Reached a solid validation loss of **3.4959** on unseen held-out validation data.
+- **Net2Net Architecture Scaling:** Successfully expanded from 54M to 91.6M parameters preserving existing representations.
+- **Interactive UI & Streaming:** Integrated local Streamlit/Gradio web interface and streaming chat interface.
 
 ---
 
@@ -66,11 +70,15 @@ widget:
 ├── src/
 │   ├── dataset.py        # Tokenized chunk packing & PyTorch DataLoaders
 │   ├── model.py          # Causal Self-Attention, MLP & Transformer blocks
-│   ├── train.py          # Training loop with anomaly checks & AMP
+│   ├── train.py          # Multi-stage training loop with AMP
+│   ├── train_sft.py      # Instruction fine-tuning / SFT trainer
 │   ├── generate.py       # Text sampling (Top-k, temperature, repetition penalty)
+│   ├── chat.py           # CLI interactive chat interface
+│   ├── chat_stream.py    # Streaming generation engine
+│   ├── web_ui.py         # Web demo interface
 │   ├── preprocess.py     # Text normalization and deduplication
-│   └── expand_model.py   # Net2Net parameter expansion script
-├── tokenizer.json        # Trained 16K BPE Tokenizer
+│   └── upload_hf.py      # Hugging Face hub synchronization tool
+├── tokenizer.json        # Trained BPE Tokenizer
 ├── requirements.txt      # Project dependencies
 └── README.md
 ```
@@ -91,12 +99,24 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Generate Tamil Text with this Model
+### 2. Download Pre-trained Model Weights
+You can download the latest v4 Stage 3 model weights directly from Hugging Face:
 ```bash
-python -m src.generate --checkpoint pytorch_model.pt --prompt "தமிழ்நாடு ஒரு"
+python -m src.upload_hf --download --repo-id mogesh2004/Kural-LLM
+```
+Or manually download `pytorch_model.bin` and `config.json` from [Hugging Face Hub](https://huggingface.co/mogesh2004/Kural-LLM).
+
+### 3. Generate Tamil Text
+```bash
+python -m src.generate --checkpoint checkpoints_v4_stage3/best.pt --prompt "தமிழ்நாடு ஒரு"
+```
+
+### 4. Interactive Chat
+```bash
+python -m src.chat --checkpoint checkpoints_v4_stage3/best.pt
 ```
 
 ---
 
 ## 📜 License
-MIT License. Free to use for research, commercial, and educational purposes.
+This project is licensed under the MIT License.
